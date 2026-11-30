@@ -14,199 +14,200 @@ from scipy.optimize import curve_fit
 
 ####################################### Static measurements code ##################################################
 # Part 1: Determining the appropriate isotherm model and estimating the isotherm parameters for both adsorbents (ROMULUS and REMUS).
+# Experimental Data for Remus Adsorbent at 303K
+# Oxygen (A) and Nitrogen (B)
 
-# ROMULUS adsorbent experimental isotherm data for Oxygen (A) and Nitrogen (B) at 303K
-pA_exp_Ro_raw=np.array([0.0000, 8106.000, 20265.000, 247435.650, 371153.475, 494871.300, 618690.450])                               #Pa
-pB_exp_Ro_raw=np.array([0.000, 2026.500, 3039.750, 4053.000, 6079.500, 8106.000, 61909.575, 111356.175,
-                     173265.750, 247435.650, 321706.875, 395978.100, 470148.000, 544419.225, 618690.450])                           #Pa
+pA_exp_Re = np.array([0.0000, 8106.000, 20265.000, 247435.650, 371153.475, 494871.300, 618690.450]) # Pa
+pB_exp_Re = np.array([0.000, 2026.500, 3039.750, 4053.000, 6079.500, 8106.000, 61909.575, 111356.175,
+                     173265.750, 247435.650, 321706.875, 395978.100, 470148.000, 544419.225, 618690.450]) # Pa
+nA_exp_Re = np.array([0.000, 0.015, 0.035, 0.366, 0.521, 0.693, 0.815]) # mol/kg
+nB_exp_Re = np.array([0.000, 0.025, 0.038, 0.053, 0.079, 0.108, 0.562, 0.835, 1.082, 1.295, 1.482, 1.597, 1.714, 1.795, 1.861]) # mol/kg
 
-pA_exp_Ro=pA_exp_Ro_raw/101325             #bar
-pB_exp_Ro=pB_exp_Ro_raw/101325             #bar
+# Convert pressure from Pa to bar for fitting purposes
+pA_exp_Re = pA_exp_Re / 1e5 # Convert to bar
+pB_exp_Re = pB_exp_Re / 1e5 # Convert to bar
 
-nA_exp_Ro=np.array([0.000, 0.015, 0.035, 0.366, 0.521, 0.693, 0.815])                                                           #mol/kg
-nB_exp_Ro=np.array([0.000, 0.025, 0.038, 0.053, 0.079, 0.108, 0.562, 0.835, 1.082, 1.295, 1.482, 1.597, 1.714, 1.795, 1.861])   #mol/kg
+# Define Single-Component Isotherm Models
+# Model 1 : Langmuir Single Isotherm Model
+def langmuir_single_isotherm(p, ns, K):
+    return (ns * K * p) / (1.0 + K * p)
 
-# Step 1: Identify the single-component isotherm as well as their parameters for Oxygen and Nitrogen for ROMULUS adsorbent
-def Langmuir_single_component_isotherm(p,ns, K):                         # Langmuir single-component isotherm function
-    return (ns*K*p)/(1+K*p)
+# Model 2 : Freundlich Single Isotherm Model
+def freundlich_single_isotherm(p, K, m):
+    p_safe = np.maximum(p, 1e-9)   # avoids problems at p = 0 because without this, the output gives WARNING
+    return K * (p_safe ** (1.0/m))
 
-def Freudlich_single_component_isotherm(p, K, m):                        # Freudlich single-component isotherm function
-    return (K*(p**(1/m)))
+# Model 3 : Langmuir-Freundlich Single Isotherm Model    
+def langmuir_freundlich_single_isotherm(p, ns, K, m):
+    p_safe = np.maximum(p, 1e-9)   # avoids problems at p = 0 because without this, the output gives WARNING
+    return (ns * K * (p_safe ** (1.0/m))) / (1.0 + K * (p_safe ** (1.0/m)))
 
-def Langmuir_Freudlich_single_component_isotherm(p, ns, K, m):           # Langmuir-Freudlich single-component isotherm function
-    return (ns*K*(p**(1/m)))/(1+K*(p**(1/m)))
+# Model 4 : Dual-Site Langmuir Isotherm Model (DSL)
+def dual_site_langmuir_isotherm(p, ns1, K1, ns2, K2):
+    site1 = (ns1 * K1 * p) / (1.0 + K1 * p)
+    site2 = (ns2 * K2 * p) / (1.0 + K2 * p)
+    return site1 + site2
+
+# Fit the Experimental Data to the Isotherm Models for Remus Adsorbent
+# Initial guess for parameters : q_sat is the value a bit higher than experimental data, K usually small value (1e-1) in bar-1, m usually greater than 1
+# Adding bounds avoid the absurd values for LF (to be safe)
+
+# Langmuir model fit
+popt_A_Langmuir, pcov_A_Langmuir = curve_fit(langmuir_single_isotherm, pA_exp_Re, nA_exp_Re,
+    p0=[2.0, 0.1], bounds=([1e-6, 1e-8], [50.0, np.inf]), maxfev=20000)
+popt_B_Langmuir, pcov_B_Langmuir = curve_fit(langmuir_single_isotherm, pB_exp_Re, nB_exp_Re,
+    p0=[3.0, 0.1], bounds=([1e-6, 1e-8], [50.0, np.inf]), maxfev=20000)
+
+# Freundlich model fit
+popt_A_Freundlich, pcov_A_Freundlich = curve_fit(freundlich_single_isotherm, pA_exp_Re, nA_exp_Re,
+    p0=[0.1, 1.1], bounds=([1e-8, 0.1], [50.0, 20.0]), maxfev=20000)
+popt_B_Freundlich, pcov_B_Freundlich = curve_fit(freundlich_single_isotherm, pB_exp_Re, nB_exp_Re,
+    p0=[0.2, 1.2], bounds=([1e-8, 0.1], [50.0, 20.0]), maxfev=20000)
+
+# Langmuir-Freundlich model fit
+popt_A_Langmuir_Freundlich, pcov_A_Langmuir_Freundlich = curve_fit(langmuir_freundlich_single_isotherm, pA_exp_Re, nA_exp_Re,
+    p0=[2.0, 0.1, 1.0], bounds=([1e-6, 1e-8, 0.1], [20.0, np.inf, 20.0]), maxfev=30000)
+popt_B_Langmuir_Freundlich, pcov_B_Langmuir_Freundlich = curve_fit(langmuir_freundlich_single_isotherm, pB_exp_Re, nB_exp_Re,
+    p0=[3.0, 0.1, 1.2], bounds=([1e-6, 1e-8, 0.1], [20.0, np.inf, 20.0]), maxfev=30000)
+
+# Dual-Site Langmuir model fit
+popt_A_DSL, pcov_A_DSL = curve_fit(dual_site_langmuir_isotherm, pA_exp_Re, nA_exp_Re,
+    p0=[1.0, 0.2, 1.5, 0.05], bounds=([1e-6, 1e-8, 1e-6, 1e-8], [20.0, np.inf, 20.0, np.inf]), maxfev=50000)
+popt_B_DSL, pcov_B_DSL = curve_fit(dual_site_langmuir_isotherm, pB_exp_Re, nB_exp_Re,
+    p0=[1.5, 0.3, 2.0, 0.08], bounds=([1e-6, 1e-8, 1e-6, 1e-8], [20.0, np.inf, 20.0, np.inf]), maxfev=50000)
 
 # Metrics used to determine the fitting accuracy between all models:
-def fitting_accuracy(n_exp, n_est):
-    n_average=np.average(n_exp)
-    residuals_sq=np.sum((n_exp-n_est)**2)
-    sum_sq=np.sum((n_exp-n_average)**2)
-    rsquare=1-residuals_sq/sum_sq
-    RMSD=np.sqrt(residuals_sq/n_exp.size)
-    return (rsquare,RMSD)
+def fitting_accuracy(n_exp, n_model):
+    n_average = np.average(n_exp)
+    residuals = n_exp - n_model
+    residuals_sq = np.sum(residuals ** 2)
+    sum_sq = np.sum((n_exp - n_average) ** 2)
+    r_squared = 1.0 - residuals_sq / sum_sq
+    RMSD = np.sqrt(residuals_sq/n_exp.size)
+    return (r_squared, RMSD)
 
-# Fitting functions for all models:
+# Calculate the adsorption quantities predicted by each model
+n_model_A_langmuir = langmuir_single_isotherm(pA_exp_Re, *popt_A_Langmuir)
+n_model_B_langmuir = langmuir_single_isotherm(pB_exp_Re, *popt_B_Langmuir)
 
-def model1_A_Ro_fit(p,nsA_Ro_model1,KA_Ro_model1):
-    
-    nA_Ro_model1=Langmuir_single_component_isotherm(pA_exp_Ro, nsA_Ro_model1, KA_Ro_model1)
+n_model_A_freundlich = freundlich_single_isotherm(pA_exp_Re, *popt_A_Freundlich)
+n_model_B_freundlich = freundlich_single_isotherm(pB_exp_Re, *popt_B_Freundlich)
 
-    return (nA_Ro_model1)
+n_model_A_langmuir_freundlich = langmuir_freundlich_single_isotherm(pA_exp_Re, *popt_A_Langmuir_Freundlich)
+n_model_B_langmuir_freundlich = langmuir_freundlich_single_isotherm(pB_exp_Re, *popt_B_Langmuir_Freundlich)
 
-def model1_B_Ro_fit(p, nsB_Ro_model1, KB_Ro_model1):
+n_model_A_DSL = dual_site_langmuir_isotherm(pA_exp_Re, *popt_A_DSL)
+n_model_B_DSL = dual_site_langmuir_isotherm(pB_exp_Re, *popt_B_DSL)
 
-    nB_Ro_model1=Langmuir_single_component_isotherm(pB_exp_Ro,nsB_Ro_model1,KB_Ro_model1)
+# Calculate the fitting accuracy for each model fit
+r_squared_A_langmuir, RMSD_A_langmuir = fitting_accuracy(nA_exp_Re, n_model_A_langmuir)
+r_squared_A_freundlich, RMSD_A_freundlich = fitting_accuracy(nA_exp_Re, n_model_A_freundlich)
+r_squared_A_langmuir_freundlich, RMSD_A_langmuir_freundlich = fitting_accuracy(nA_exp_Re, n_model_A_langmuir_freundlich)
+r_squared_A_DSL, RMSD_A_DSL = fitting_accuracy(nA_exp_Re, n_model_A_DSL)
 
-    return(nB_Ro_model1)
+r_squared_B_langmuir, RMSD_B_langmuir = fitting_accuracy(nB_exp_Re, n_model_B_langmuir)
+r_squared_B_freundlich, RMSD_B_freundlich = fitting_accuracy(nB_exp_Re, n_model_B_freundlich)
+r_squared_B_langmuir_freundlich, RMSD_B_langmuir_freundlich = fitting_accuracy(nB_exp_Re, n_model_B_langmuir_freundlich)
+r_squared_B_DSL, RMSD_B_DSL = fitting_accuracy(nB_exp_Re, n_model_B_DSL)
 
-def model2_A_Ro_fit(p, KA_Ro_model2,mA_Ro_model2):
+# Print the fitted parameters and R-squared values (+RMSD) for each model
+print("====== REMUS ADSORBENT : STATIC MEASUREMENTS ======")
 
-    nA_Ro_model2=Freudlich_single_component_isotherm(pA_exp_Ro,KA_Ro_model2,mA_Ro_model2)
+print("\nLangmuir Model Parameters")
+print(f"O2 (A) -> ns: {popt_A_Langmuir[0]:.4f} mol/kg, K: {popt_A_Langmuir[1]:.4e} bar-1")
+print(f"N2 (B) -> ns: {popt_B_Langmuir[0]:.4f} mol/kg, K: {popt_B_Langmuir[1]:.4e} bar-1")
 
-    return(nA_Ro_model2)
+print("\nFreundlich Model Parameters")
+print(f"O2 (A) -> K: {popt_A_Freundlich[0]:.4e} bar-1, m: {popt_A_Freundlich[1]:.4f}")
+print(f"N2 (B) -> K: {popt_B_Freundlich[0]:.4e} bar-1, m: {popt_B_Freundlich[1]:.4f}")
 
-def model2_B_Ro_fit(p, KB_Ro_model2, mB_Ro_model2):
+print("\nLangmuir-Freundlich Model Parameters")
+print(f"O2 (A) -> ns: {popt_A_Langmuir_Freundlich[0]:.4f} mol/kg, K: {popt_A_Langmuir_Freundlich[1]:.4e} bar-1, m: {popt_A_Langmuir_Freundlich[2]:.4f}")
+print(f"N2 (B) -> ns: {popt_B_Langmuir_Freundlich[0]:.4f} mol/kg, K: {popt_B_Langmuir_Freundlich[1]:.4e} bar-1, m: {popt_B_Langmuir_Freundlich[2]:.4f}")
 
-    nB_Ro_model2=Freudlich_single_component_isotherm(pB_exp_Ro, KB_Ro_model2, mB_Ro_model2)
+print("\nDual-Site Langmuir Model Parameters")
+print(f"O2 (A) -> ns1: {popt_A_DSL[0]:.4f} mol/kg, K1: {popt_A_DSL[1]:.4e} bar-1, "
+      f"ns2: {popt_A_DSL[2]:.4f} mol/kg, K2: {popt_A_DSL[3]:.4e} bar-1")
+print(f"N2 (B) -> ns1: {popt_B_DSL[0]:.4f} mol/kg, K1: {popt_B_DSL[1]:.4e} bar-1, "
+      f"ns2: {popt_B_DSL[2]:.4f} mol/kg, K2: {popt_B_DSL[3]:.4e} bar-1")
 
-    return (nB_Ro_model2)
+# R-Squared Comparison (Goodness of Fit)
+print("\nModel Comparison: R2")
+print(f"Langmuir Model            : {r_squared_A_langmuir:.5f} (O2), {r_squared_B_langmuir:.5f} (N2)")
+print(f"Freundlich Model          : {r_squared_A_freundlich:.5f} (O2), {r_squared_B_freundlich:.5f} (N2)")
+print(f"Langmuir-Freundlich Model : {r_squared_A_langmuir_freundlich:.5f} (O2), {r_squared_B_langmuir_freundlich:.5f} (N2)")
+print(f"Dual-Site Langmuir Model  : {r_squared_A_DSL:.5f} (O2), {r_squared_B_DSL:.5f} (N2)")
 
-def model3_A_Ro_fit(p, nsA_Ro_model3, KA_Ro_model3, mA_Ro_model3):
+# RMSD Comparison (Error Magnitude)
+print("\nModel Comparison: RMSD (mol/kg)")
+print(f"Langmuir Model            : {RMSD_A_langmuir:.4f} mol/kg (O2), {RMSD_B_langmuir:.4f} mol/kg (N2)")
+print(f"Freundlich Model          : {RMSD_A_freundlich:.4f} mol/kg (O2), {RMSD_B_freundlich:.4f} mol/kg (N2)")
+print(f"Langmuir-Freundlich Model : {RMSD_A_langmuir_freundlich:.4f} mol/kg (O2), {RMSD_B_langmuir_freundlich:.4f} mol/kg (N2)")
+print(f"Dual-Site Langmuir Model  : {RMSD_A_DSL:.4f} mol/kg (O2), {RMSD_B_DSL:.4f} mol/kg (N2)")
 
-    nA_Ro_model3=Langmuir_Freudlich_single_component_isotherm(pA_exp_Ro,nsA_Ro_model3, KA_Ro_model3, mA_Ro_model3)
+# Best model for Remus: Langmuir (2 parameters, R2 > 0.999 for both gases, saturates, extends to competitive form)
+# Store directly the parameters determined in variables to be used in Part 2
+ns_A_Re, K_A_Re = popt_A_Langmuir
+ns_B_Re, K_B_Re = popt_B_Langmuir
 
-    return (nA_Ro_model3)
+print("\n====== BEST MODEL FOR REMUS: LANGMUIR ======")
+print("Parameters value +/- standard error:")
+print(f"Oxygen (A)   -> ns = {ns_A_Re:.3f} mol/kg, "
+      f"K = {K_A_Re:.4f} bar-1")
+print(f"Nitrogen (B) -> ns = {ns_B_Re:.3f} mol/kg, "
+      f"K = {K_B_Re:.4f} bar-1")
 
-def model3_B_Ro_fit(p, nsB_Ro_model3,KB_Ro_model3, mB_Ro_model3):
+# Evaluate the static performance of an adsorbent using its Langmuir parameters (can be used for Romulus too)
+def evaluate_adsorbent(adsorbent, ns_A, K_A, ns_B, K_B, P_process = 1.0):
+    # P_process = operating pressure in bar (100 kPa = 1 bar)
 
-    nB_Ro_model3=Langmuir_Freudlich_single_component_isotherm(pB_exp_Ro,nsB_Ro_model3,KB_Ro_model3, mB_Ro_model3)
+    # Henry constants (initial slope, for low pressure) and selectivity (also at low pressure)
+    H_A = ns_A * K_A   # mol/kg/bar for O2
+    H_B = ns_B * K_B   # mol/kg/bar for N2
+    alpha_low = H_B / H_A
 
-    return (nB_Ro_model3)
+    # Capacity at the operating pressure (1 bar)
+    nA_process = langmuir_single_isotherm(P_process, ns_A, K_A)   # mol/kg of O2
+    nB_process = langmuir_single_isotherm(P_process, ns_B, K_B)   # mol/kg of N2
 
-# Curve fitting MODEL 1 (Oxygen)
-parameters_guess=[1, 1]
-popt_model1_A, pcov_model1_A=curve_fit(model1_A_Ro_fit,pA_exp_Ro,nA_exp_Ro,p0=parameters_guess)
-nsA_Ro_model1, KA_Ro_model1 = popt_model1_A
-y1A=Langmuir_single_component_isotherm(pA_exp_Ro,nsA_Ro_model1,KA_Ro_model1) 
+    # Selectivity N2/O2 at the operating pressure
+    alpha = nB_process / nA_process
 
-# Calculate error metrics for MODEL 1 fitting (Oxygen)
-rsquare, RMSD = fitting_accuracy(nA_exp_Ro, y1A)
+    print(f"\n====== STATIC PERFORMANCE: {adsorbent} ======")
+    print(f"Henry constant O2 : {H_A:.4f} mol/kg/bar")
+    print(f"Henry constant N2 : {H_B:.4f} mol/kg/bar")
+    print(f"Selectivity N2/O2 at low pressure : {alpha_low:.2f}")
+    print(f"\nO2 capacity at {P_process} bar : {nA_process:.4f} mol/kg")
+    print(f"N2 capacity at {P_process} bar : {nB_process:.4f} mol/kg")
+    print(f"Selectivity N2/O2 at {P_process} bar   : {alpha:.2f}")
 
-# Print MODEL 1 fitting results (Oxygen)
-print('\n--- Langmuir (Oxygen) ---')
-print('ns: {0:12.6f}'.format(nsA_Ro_model1))
-print('K: {0:12.6f}'.format(KA_Ro_model1))
-print('R2: {0:12.6f}'.format(rsquare))
-print('RMSD: {0:12.6f}'.format(RMSD))
+    return {"H_A": H_A, "H_B": H_B, "Selecivity (low P)": alpha_low,
+            "nA_op": nA_process, "nB_op": nB_process, "Selectivity (process P)": alpha}
 
-# Parity plot for MODEL 1 fitting (Oxygen) - Experimental vs Estimated data
-plt.plot(nA_exp_Ro, y1A, marker='o', ls='none', ms=8, color='k', mfc="#87F090", label='Langmuir (Oxygen)')
+# Call it for Remus
+results_Re = evaluate_adsorbent("Remus", popt_A_Langmuir[0], popt_A_Langmuir[1],
+                                popt_B_Langmuir[0], popt_B_Langmuir[1])
 
-# Curve fitting MODEL 1 (Nitrogen)
-parameters_guess=[1, 1]
-popt_model1_B, pcov_model1_B=curve_fit(model1_B_Ro_fit,pB_exp_Ro,nB_exp_Ro,p0=parameters_guess)
-nsB_Ro_model1, KB_Ro_model1 = popt_model1_B
-y1B=Langmuir_single_component_isotherm(pB_exp_Ro, nsB_Ro_model1, KB_Ro_model1)
+# Plotting results: experimental points and Langmuir model lines in one graph
+p_smooth_A = np.linspace(0, max(pA_exp_Re), 200)   # smooth pressure range for O2
+p_smooth_B = np.linspace(0, max(pB_exp_Re), 200)   # smooth pressure range for N2
 
-# Calculate error metrics for MODEL 1 fitting (Nitrogen)
-rsquare, RMSD = fitting_accuracy(nB_exp_Ro, y1B)
+plt.figure(figsize=(7, 5))   # 7 in x 5 in = maximum figure size allowed in the coursework
 
-# Print MODEL 1 fitting results (Nitrogen)
-print('\n--- Langmuir (Nitrogen) ---')
-print('ns: {0:12.6f}'.format(nsB_Ro_model1))
-print('K: {0:12.6f}'.format(KB_Ro_model1))
-print('R2: {0:12.6f}'.format(rsquare))
-print('RMSD: {0:12.6f}'.format(RMSD))
+# Oxygen (A): points = experiment, line = Langmuir
+plt.plot(pA_exp_Re, nA_exp_Re, 'bo', label='O2 experimental', markersize=6)
+plt.plot(p_smooth_A, langmuir_single_isotherm(p_smooth_A, *popt_A_Langmuir), 'b-', label='O2 Langmuir', lw=2)
 
-# Parity plot for MODEL 1 fitting (Nitrogen) - Experimental vs Estimated data
-plt.plot(nB_exp_Ro, y1B, marker='o', ls='none', ms=8, color='k', mfc="#48F132", label='Langmuir (Nitrogen)')
+# Nitrogen (B): points = experiment, line = Langmuir
+plt.plot(pB_exp_Re, nB_exp_Re, 'rs', label='N2 experimental', markersize=6)
+plt.plot(p_smooth_B, langmuir_single_isotherm(p_smooth_B, *popt_B_Langmuir), 'r-', label='N2 Langmuir', lw=2)
 
-# Curve fitting MODEL 2 (Oxygen)
-parameters_guess=[1, 1]
-popt_model2_A, pcov_model2_A=curve_fit(model2_A_Ro_fit,pA_exp_Ro,nA_exp_Ro,p0=parameters_guess)
-KA_Ro_model2, mA_Ro_model2 = popt_model2_A
-y2A=Freudlich_single_component_isotherm(pA_exp_Ro, KA_Ro_model2, mA_Ro_model2) 
-
-# Calculate error metrics for MODEL 2 fitting (Oxygen)
-rsquare, RMSD = fitting_accuracy(nA_exp_Ro, y2A)
-
-# Print MODEL 1 fitting results (Oxygen)
-print('\n--- Freudlich (Oxygen) ---')
-print('K: {0:12.6f}'.format(KA_Ro_model2))
-print('m: {0:12.6f}'.format(mA_Ro_model2))
-print('R2: {0:12.6f}'.format(rsquare))
-print('RMSD: {0:12.6f}'.format(RMSD))
-
-# Parity plot for MODEL2 fitting (Oxygen) - Experimental vs Estimated data
-plt.plot(nA_exp_Ro, y2A, marker='o', ls='none', ms=8, color='k', mfc="#87C6F0", label='Freudlich (Oxygen)')
-
-# Curve fitting MODEL 2 (Nitrogen)
-parameters_guess=[1, 1]
-popt_model2_B, pcov_model2_B=curve_fit(model2_B_Ro_fit,pB_exp_Ro,nB_exp_Ro,p0=parameters_guess)
-KB_Ro_model2, mB_Ro_model2 = popt_model2_B
-y2B=Freudlich_single_component_isotherm(pB_exp_Ro, KB_Ro_model2, mB_Ro_model2) 
-
-# Calculate error metrics for MODEL 2 fitting (Nitrogen)
-rsquare, RMSD = fitting_accuracy(nB_exp_Ro, y2B)
-
-# Print MODEL 2 fitting results (Nitrogen)
-print('\n--- Freudlich (Nitrogen) ---')
-print('K: {0:12.6f}'.format(KB_Ro_model2))
-print('m: {0:12.6f}'.format(mB_Ro_model2))
-print('R2: {0:12.6f}'.format(rsquare))
-print('RMSD: {0:12.6f}'.format(RMSD))
-
-# Parity plot for MODEL 2 fitting (Nitrogen) - Experimental vs Estimated data
-plt.plot(nB_exp_Ro, y2B, marker='o', ls='none', ms=8, color='k', mfc="#279FF0", label='Freudlich (Nitrogen)')
-
-# Curve fitting MODEL 3 (Oxygen)
-parameters_guess=[1, 1, 1]
-popt_model3_A, pcov_model3_A=curve_fit(model3_A_Ro_fit,pA_exp_Ro,nA_exp_Ro,p0=parameters_guess)
-nsA_Ro_model3, KA_Ro_model3 ,mA_Ro_model3 = popt_model3_A
-y3A=Langmuir_Freudlich_single_component_isotherm(pA_exp_Ro, nsA_Ro_model3, KA_Ro_model3, mA_Ro_model3) 
-
-# Calculate error metrics for MODEL 3 fitting (Oxygen)
-rsquare, RMSD = fitting_accuracy(nA_exp_Ro, y3A)
-
-# Print MODEL 3 fitting results (Oxygen)
-print('\n--- Langmuir-Freudlich (Oxygen) ---')
-print('ns: {0:12.6f}'.format(nsA_Ro_model3))
-print('K: {0:12.6f}'.format(KA_Ro_model3))
-print('m:{0:12.6f}'.format(mA_Ro_model3))
-print('R2: {0:12.6f}'.format(rsquare))
-print('RMSD: {0:12.6f}'.format(RMSD))
-
-# Parity plot for MODEL 3 fitting (Oxygen) - Experimental vs Estimated data
-plt.plot(nA_exp_Ro, y3A, marker='o', ls='none', ms=8, color='k', mfc="#EC7F7F", label='Langmuir-Freudlich (Oxygen)')
-
-# Curve fitting MODEL 3 (Nitrogen)
-parameters_guess=[1, 1, 1]
-popt_model3_B, pcov_model3_B=curve_fit(model3_B_Ro_fit,pB_exp_Ro,nB_exp_Ro,p0=parameters_guess)
-nsB_Ro_model3, KB_Ro_model3 ,mB_Ro_model3 = popt_model3_B
-y3B=Langmuir_Freudlich_single_component_isotherm(pB_exp_Ro, nsB_Ro_model3, KB_Ro_model3, mB_Ro_model3) 
-
-# Calculate error metrics for MODEL 3 fitting (Nitrogen)
-rsquare, RMSD = fitting_accuracy(nB_exp_Ro, y3B)
-
-# Print MODEL 3 fitting results (Nitrogen)
-print('\n--- Langmuir-Freudlich (Nitrogen) ---')
-print('ns: {0:12.6f}'.format(nsB_Ro_model3))
-print('K: {0:12.6f}'.format(KB_Ro_model3))
-print('m:{0:12.6f}'.format(mB_Ro_model3))
-print('R2: {0:12.6f}'.format(rsquare))
-print('RMSD: {0:12.6f}'.format(RMSD))
-
-# Parity plot for MODEL 3 fitting (Nitrogen) - Experimental vs Estimated data
-plt.plot(nB_exp_Ro, y3B, marker='o', ls='none', ms=8, color='k', mfc="#EC1919", label='Langmuir-Freudlich (Nitrogen)')
-
-# Show plot
-plt.plot([0, 2.1], [0, 2.1], 'k--', lw=0.5)  # Plot diagonal
-plt.xlim([0, 2.1])
-plt.ylim([0, 2.1])
-plt.xlabel(r'$n \quad {\rm (Experimental)}$', size=16)
-plt.ylabel(r'$n \quad {\rm (Predicted)}$', size=16)
+plt.xlabel('Pressure [bar]', fontsize=11)
+plt.ylabel('Adsorption quantity [mol/kg]', fontsize=11)
+plt.title('Remus: O2 and N2 adsorption isotherms at 303 K', fontsize=12)
 plt.legend(fontsize=10)
-plt.savefig('fitting_rate.pdf', bbox_inches='tight')
-plt.grid(color='0.8', linestyle='-', linewidth=1)
-plt.show()
+plt.grid(True, linestyle=':', alpha=0.6)
 
+plt.tight_layout()
+plt.savefig('remus_isotherms.pdf', bbox_inches='tight')
+plt.show()
