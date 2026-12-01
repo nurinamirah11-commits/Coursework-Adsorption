@@ -184,30 +184,185 @@ def evaluate_adsorbent(adsorbent, ns_A, K_A, ns_B, K_B, P_process = 1.0):
     return {"H_A": H_A, "H_B": H_B, "Selecivity (low P)": alpha_low,
             "nA_op": nA_process, "nB_op": nB_process, "Selectivity (process P)": alpha}
 
-# Call it for Remus
-results_Re = evaluate_adsorbent("Remus", popt_A_Langmuir[0], popt_A_Langmuir[1],
-                                popt_B_Langmuir[0], popt_B_Langmuir[1])
 
-# Plotting results: experimental points and Langmuir model lines in one graph
-p_smooth_A = np.linspace(0, max(pA_exp_Re), 200)   # smooth pressure range for O2
-p_smooth_B = np.linspace(0, max(pB_exp_Re), 200)   # smooth pressure range for N2
+###############################################
+# PLOTTING ALL ISOTHERM MODELS FOR O2 AND N2
+###############################################
 
-plt.figure(figsize=(7, 5))   # 7 in x 5 in = maximum figure size allowed in the coursework
+# 1. Experimental uncertainty (mol/kg)
+# Replace these zeros with your actual experimental standard
+# deviations or measurement uncertainties.
+#
+# O2 has 7 experimental measurements.
+# N2 has 15 experimental measurements.
 
-# Oxygen (A): points = experiment, line = Langmuir
-plt.plot(pA_exp_Re, nA_exp_Re, 'bo', label='O2 experimental', markersize=6)
-plt.plot(p_smooth_A, langmuir_single_isotherm(p_smooth_A, *popt_A_Langmuir), 'b-', label='O2 Langmuir', lw=2)
+yerr_A = np.zeros_like(nA_exp_Re)
+yerr_B = np.zeros_like(nB_exp_Re)
 
-# Nitrogen (B): points = experiment, line = Langmuir
-plt.plot(pB_exp_Re, nB_exp_Re, 'rs', label='N2 experimental', markersize=6)
-plt.plot(p_smooth_B, langmuir_single_isotherm(p_smooth_B, *popt_B_Langmuir), 'r-', label='N2 Langmuir', lw=2)
+# Example structure when actual uncertainties are available:
+# yerr_A = np.array([0.01, 0.01, 0.02, 0.02, 0.03, 0.03, 0.03])
+# yerr_B = np.array([0.01, 0.01, 0.01, 0.02, 0.02,
+#                    0.02, 0.03, 0.03, 0.04, 0.04,
+#                    0.04, 0.05, 0.05, 0.05, 0.05])
 
-plt.xlabel('Pressure [bar]', fontsize=11)
-plt.ylabel('Adsorption quantity [mol/kg]', fontsize=11)
-plt.title('Remus: O2 and N2 adsorption isotherms at 303 K', fontsize=12)
-plt.legend(fontsize=10)
-plt.grid(True, linestyle=':', alpha=0.6)
 
-plt.tight_layout()
-plt.savefig('remus_isotherms.pdf', bbox_inches='tight')
+# 2. Define the pressure range for smooth fitting curves
+
+p_smooth_A = np.linspace(0, max(pA_exp_Re), 300)
+p_smooth_B = np.linspace(0, max(pB_exp_Re), 300)
+
+
+# 3. Define the colours for each component and model
+
+# Oxygen: blue colour family
+O2_colours = {
+    "Langmuir": "#08306B",
+    "Freundlich": "#2171B5",
+    "Langmuir-Freundlich": "#4292C6",
+    "DSL": "#9ECAE1"
+}
+
+# Nitrogen: red colour family
+N2_colours = {
+    "Langmuir": "#67000D",
+    "Freundlich": "#CB181D",
+    "Langmuir-Freundlich": "#EF3B2C",
+    "DSL": "#FC9272"
+}
+
+
+# 4. Calculate the fitted curves for all models
+
+models_A = {
+    "Langmuir": langmuir_single_isotherm(
+        p_smooth_A, *popt_A_Langmuir),
+
+    "Freundlich": freundlich_single_isotherm(
+        p_smooth_A, *popt_A_Freundlich),
+
+    "Langmuir-Freundlich": langmuir_freundlich_single_isotherm(
+        p_smooth_A, *popt_A_Langmuir_Freundlich),
+
+    "DSL": dual_site_langmuir_isotherm(
+        p_smooth_A, *popt_A_DSL)
+}
+
+
+models_B = {
+    "Langmuir": langmuir_single_isotherm(
+        p_smooth_B, *popt_B_Langmuir),
+
+    "Freundlich": freundlich_single_isotherm(
+        p_smooth_B, *popt_B_Freundlich),
+
+    "Langmuir-Freundlich": langmuir_freundlich_single_isotherm(
+        p_smooth_B, *popt_B_Langmuir_Freundlich),
+
+    "DSL": dual_site_langmuir_isotherm(
+        p_smooth_B, *popt_B_DSL)
+}
+
+
+# 5. Create the plot
+
+fig, ax = plt.subplots(figsize=(7, 5))
+
+
+# OXYGEN EXPERIMENTAL DATA
+ax.errorbar(
+    pA_exp_Re,
+    nA_exp_Re,
+    yerr=yerr_A,
+    fmt='o',
+    color='#08306B',
+    markersize=5,
+    capsize=3,
+    elinewidth=1,
+    markeredgecolor='black',
+    markeredgewidth=0.5,
+    label='O2 experimental',
+    zorder=5
+)
+
+
+# NITROGEN EXPERIMENTAL DATA
+ax.errorbar(
+    pB_exp_Re,
+    nB_exp_Re,
+    yerr=yerr_B,
+    fmt='s',
+    color='#67000D',
+    markersize=5,
+    capsize=3,
+    elinewidth=1,
+    markeredgecolor='black',
+    markeredgewidth=0.5,
+    label='N2 experimental',
+    zorder=5
+)
+
+
+# 6. Plot all OXYGEN isotherm models
+
+for model_name, fitted_values in models_A.items():
+
+    ax.plot(
+        p_smooth_A,
+        fitted_values,
+        color=O2_colours[model_name],
+        linewidth=1.8,
+        linestyle='-',
+        label=f'O2 {model_name}'
+    )
+
+
+# 7. Plot all NITROGEN isotherm models
+
+for model_name, fitted_values in models_B.items():
+
+    ax.plot(
+        p_smooth_B,
+        fitted_values,
+        color=N2_colours[model_name],
+        linewidth=1.8,
+        linestyle='--',
+        label=f'N2 {model_name}'
+    )
+
+
+# 8. Graph formatting
+
+ax.set_xlabel('Pressure [bar]', fontsize=11)
+ax.set_ylabel('Adsorption capacity [mol/kg]', fontsize=11)
+
+ax.set_title(
+    'Remus: Comparison of O2 and N2 Isotherm Models at 303 K',
+    fontsize=11
+)
+
+ax.set_xlim(left=0)
+ax.set_ylim(bottom=0)
+
+ax.grid(
+    True,
+    linestyle=':',
+    alpha=0.5
+)
+
+ax.legend(
+    fontsize=8,
+    loc='best',
+    frameon=True,
+    ncol=2
+)
+
+fig.tight_layout()
+
+# Save high-quality figure
+fig.savefig(
+    'Remus_All_Isotherm_Models.pdf',
+    dpi=300,
+    bbox_inches='tight'
+)
+
 plt.show()
