@@ -22,8 +22,8 @@ pB_exp_Ro_raw=np.array([0.0000, 63400, 88700, 117500, 162500, 208500, 303800, 42
 nA_exp_Ro=np.array([0.000, 0.0372, 0.0679, 0.1022, 0.1504, 0.2138, 0.3455, 0.5089, 0.6830, 0.7679, 0.8348])    #mol/kg
 nB_exp_Ro=np.array([0.000, 0.1674, 0.2300, 0.2994, 0.3934, 0.4848, 0.6450, 0.8280, 1.0588, 1.2249, 1.3472])   #mol/kg
 
-pA_exp_Ro=pA_exp_Ro_raw/101325             #bar
-pB_exp_Ro=pB_exp_Ro_raw/101325             #bar
+pA_exp_Ro=pA_exp_Ro_raw/100000             #bar
+pB_exp_Ro=pB_exp_Ro_raw/100000             #bar
 
 # Step 1: Identify the single-component isotherm as well as their parameters for Oxygen and Nitrogen for ROMULUS adsorbent
 def Langmuir_single_component_isotherm(p,ns, K):                         # Langmuir single-component isotherm function
