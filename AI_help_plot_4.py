@@ -10,6 +10,10 @@
 # Component A = Oxygen (O2)
 # Component B = Nitrogen (N2)
 #
+# Isotherm affinity constants are temperature dependent
+# (van 't Hoff), so the temperature sensitivity reflects the
+# exothermic nature of adsorption.
+#
 # ============================================================
 
 import numpy as np
@@ -396,7 +400,25 @@ P_bar = P / 1e5
 
 
 # ------------------------------------------------------------
-# 2.2 Adsorbent isotherm parameters
+# 2.2 Temperature dependence of the isotherms (van 't Hoff)
+# ------------------------------------------------------------
+# K(T) = K_ref * exp[(-dH / R) * (1/T - 1/T_ref)]
+#
+# Isotherm parameters were fitted at T_ref = 303 K.
+# Adsorption is exothermic (dH < 0), so K decreases as T rises.
+# Heats of adsorption below are ASSUMED typical values for
+# N2 and O2 on zeolites. Replace with literature or measured
+# values for Romulus and Remus if available.
+
+T_ref = 303.0            # Reference temperature of isotherms (K)
+
+dH_A = -15.0e3           # O2 heat of adsorption (J/mol)
+
+dH_B = -20.0e3           # N2 heat of adsorption (J/mol)
+
+
+# ------------------------------------------------------------
+# 2.3 Adsorbent isotherm parameters (at T_ref)
 # ------------------------------------------------------------
 
 # ROMULUS: Langmuir-Freundlich
@@ -436,18 +458,27 @@ adsorbent_parameters = {
 
 
 # ------------------------------------------------------------
-# 2.3 Extended Langmuir-Freundlich isotherm
+# 2.4 Extended Langmuir-Freundlich isotherm (temperature dependent)
 # ------------------------------------------------------------
 
-def multicomponent_Langmuir_Freundlich(P_A, P_B, a):
+def vant_hoff_K(K_ref, dH, T_iso):
+
+    return K_ref * np.exp((-dH / R) * (1.0 / T_iso - 1.0 / T_ref))
+
+
+def multicomponent_Langmuir_Freundlich(P_A, P_B, a, T_iso=T_ref):
 
     P_A = np.maximum(P_A, 1e-12)
 
     P_B = np.maximum(P_B, 1e-12)
 
-    term_A = a["K_A"] * P_A ** (1.0 / a["m_A"])
+    K_A_T = vant_hoff_K(a["K_A"], dH_A, T_iso)
 
-    term_B = a["K_B"] * P_B ** (1.0 / a["m_B"])
+    K_B_T = vant_hoff_K(a["K_B"], dH_B, T_iso)
+
+    term_A = K_A_T * P_A ** (1.0 / a["m_A"])
+
+    term_B = K_B_T * P_B ** (1.0 / a["m_B"])
 
     denominator = 1.0 + term_A + term_B
 
@@ -459,7 +490,32 @@ def multicomponent_Langmuir_Freundlich(P_A, P_B, a):
 
 
 # ------------------------------------------------------------
-# 2.4 Breakthrough simulation function
+# 2.5 Interpolated crossing time on a breakthrough curve
+# ------------------------------------------------------------
+
+def crossing_time(t, y, level):
+
+    hit = np.where(y >= level)[0]
+
+    if len(hit) == 0:
+
+        return np.nan
+
+    i = hit[0]
+
+    if i == 0:
+
+        return t[0]
+
+    if y[i] == y[i - 1]:
+
+        return t[i]
+
+    return t[i - 1] + (level - y[i - 1]) * (t[i] - t[i - 1]) / (y[i] - y[i - 1])
+
+
+# ------------------------------------------------------------
+# 2.6 Breakthrough simulation function
 # ------------------------------------------------------------
 
 def run_breakthrough_sim(
@@ -470,7 +526,7 @@ def run_breakthrough_sim(
     L_sim=L,
     D_sim=D_column,
     Nz=N_cells,
-    t_end=1100.0,
+    t_end=None,
     n_time=N_time,
     rtol_sim=1e-4,
     atol_sim=1e-6,
@@ -506,6 +562,31 @@ def run_breakthrough_sim(
     D_L = 0.7 * D_m + v_in * r_p
 
     # --------------------------------------------------------
+    # Equilibrium breakthrough time
+    # --------------------------------------------------------
+
+    q_A_feed_eq, q_B_feed_eq = (
+        multicomponent_Langmuir_Freundlich(
+            0.0,
+            P_bar_sim,
+            a,
+            T_iso=T_sim
+        )
+    )
+
+    t_b_eq = (
+        L_sim / v_in
+    ) * (
+        1.0 + ads_sim * q_B_feed_eq
+    )
+
+    # Simulation horizon: long enough for full breakthrough at
+    # any temperature or pressure (cold beds break through later)
+    if t_end is None:
+
+        t_end = max(1100.0, 1.6 * t_b_eq)
+
+    # --------------------------------------------------------
     # Initial conditions: bed initially saturated with pure O2
     # --------------------------------------------------------
 
@@ -518,7 +599,8 @@ def run_breakthrough_sim(
     q_A_0, q_B_0 = multicomponent_Langmuir_Freundlich(
         P_A_0,
         P_B_0,
-        a
+        a,
+        T_iso=T_sim
     )
 
     state0 = np.concatenate([
@@ -541,11 +623,12 @@ def run_breakthrough_sim(
 
         q_B = state[2 * Nz:3 * Nz]
 
-        # Equilibrium adsorption loadings
+        # Equilibrium adsorption loadings at the operating temperature
         q_A_eq, q_B_eq = multicomponent_Langmuir_Freundlich(
             y_A * P_bar_sim,
             y_B * P_bar_sim,
-            a
+            a,
+            T_iso=T_sim
         )
 
         # LDF mass transfer rates
@@ -590,24 +673,6 @@ def run_breakthrough_sim(
             dqA_dt,
             dqB_dt
         ])
-
-    # --------------------------------------------------------
-    # Equilibrium breakthrough time
-    # --------------------------------------------------------
-
-    q_A_feed_eq, q_B_feed_eq = (
-        multicomponent_Langmuir_Freundlich(
-            0.0,
-            P_bar_sim,
-            a
-        )
-    )
-
-    t_b_eq = (
-        L_sim / v_in
-    ) * (
-        1.0 + ads_sim * q_B_feed_eq
-    )
 
     # --------------------------------------------------------
     # Early stopping event at 5% N2
@@ -674,40 +739,7 @@ def run_breakthrough_sim(
 
     else:
 
-        hit = np.where(y_B_out >= 0.05)[0]
-
-        if len(hit) == 0:
-
-            t_b_5percent = np.nan
-
-        elif hit[0] == 0:
-
-            t_b_5percent = sol.t[0]
-
-        else:
-
-            i = hit[0]
-
-            t1 = sol.t[i - 1]
-
-            t2 = sol.t[i]
-
-            y1 = y_B_out[i - 1]
-
-            y2 = y_B_out[i]
-
-            if y2 == y1:
-
-                t_b_5percent = t2
-
-            else:
-
-                t_b_5percent = (
-                    t1
-                    + (0.05 - y1)
-                    * (t2 - t1)
-                    / (y2 - y1)
-                )
+        t_b_5percent = crossing_time(sol.t, y_B_out, 0.05)
 
     return (
         sol.t,
@@ -732,6 +764,7 @@ for adsorbent_name in ["Romulus", "Remus"]:
         # Full-resolution baseline simulation
         Nz=50,
         n_time=500,
+        t_end=1100.0,
 
         rtol_sim=1e-4,
         atol_sim=1e-6,
@@ -745,6 +778,17 @@ for adsorbent_name in ["Romulus", "Remus"]:
 t_Ro, yB_Ro, yA_Ro, teq_Ro, t5_Ro = baseline_results["Romulus"]
 
 t_Re, yB_Re, yA_Re, teq_Re, t5_Re = baseline_results["Remus"]
+
+
+# 95% N2 breakthrough and mass transfer zone (MTZ) time
+
+t95_Ro = crossing_time(t_Ro, yB_Ro, 0.95)
+
+t95_Re = crossing_time(t_Re, yB_Re, 0.95)
+
+MTZ_Ro = t95_Ro - t5_Ro
+
+MTZ_Re = t95_Re - t5_Re
 
 
 # ------------------------------------------------------------
@@ -768,6 +812,18 @@ print(
     f"{'5% breakthrough (s)':<25}"
     f"{t5_Re:>15.2f}"
     f"{t5_Ro:>15.2f}"
+)
+
+print(
+    f"{'95% breakthrough (s)':<25}"
+    f"{t95_Re:>15.2f}"
+    f"{t95_Ro:>15.2f}"
+)
+
+print(
+    f"{'MTZ time (s)':<25}"
+    f"{MTZ_Re:>15.2f}"
+    f"{MTZ_Ro:>15.2f}"
 )
 
 
@@ -821,6 +877,8 @@ Q_base = u_in * A_base
 def conduct_sensitivity_analysis_Romulus():
 
     results = {}
+
+    absolute_times = {}
 
     adsorbent_name = "Romulus"
 
@@ -891,6 +949,8 @@ def conduct_sensitivity_analysis_Romulus():
                 u_test = Q_base / A_test
 
             # Run faster Romulus simulation
+            # (t_end is chosen automatically from the equilibrium
+            #  breakthrough time, so cold beds are fully covered)
             simulation = run_breakthrough_sim(
 
                 adsorbent_name="Romulus",
@@ -921,6 +981,13 @@ def conduct_sensitivity_analysis_Romulus():
 
             tB_test = simulation[4]
 
+            if not np.isfinite(tB_test):
+
+                print(
+                    f"WARNING: no 5% breakthrough found for "
+                    f"{variable_name} {percentage:+d}%"
+                )
+
             tB_values.append(tB_test)
 
         # Convert results into NumPy array
@@ -934,7 +1001,9 @@ def conduct_sensitivity_analysis_Romulus():
 
         results[variable_name] = percentage_change_tB
 
-    return results
+        absolute_times[variable_name] = tB_values
+
+    return results, absolute_times
 
 
 # ------------------------------------------------------------
@@ -943,7 +1012,7 @@ def conduct_sensitivity_analysis_Romulus():
 
 print("\nRUNNING ROMULUS SENSITIVITY ANALYSIS...")
 
-sensitivity_Ro = conduct_sensitivity_analysis_Romulus()
+sensitivity_Ro, sensitivity_times_Ro = conduct_sensitivity_analysis_Romulus()
 
 print("\nRomulus sensitivity analysis completed.")
 
@@ -962,14 +1031,16 @@ for variable_name in baseline_values:
 
     print(
         f"{'Variation (%)':<18}"
-        f"{'Breakthrough change (%)':>25}"
+        f"{'Breakthrough time (s)':>24}"
+        f"{'Breakthrough change (%)':>26}"
     )
 
     for i, percentage in enumerate(percentage_variations):
 
         print(
             f"{percentage:<18.1f}"
-            f"{sensitivity_Ro[variable_name][i]:>25.2f}"
+            f"{sensitivity_times_Ro[variable_name][i]:>24.2f}"
+            f"{sensitivity_Ro[variable_name][i]:>26.2f}"
         )
 
 
