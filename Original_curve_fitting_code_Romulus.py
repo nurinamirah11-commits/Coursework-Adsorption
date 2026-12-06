@@ -13,17 +13,19 @@ from scipy.optimize import curve_fit
 
 
 ####################################### Static measurements code ##################################################
-# Part 1: Determining the appropriate isotherm model and estimating the isotherm parameters for both adsorbents (ROMULUS and REMUS).
+# Part 1: Determining the appropriate isotherm model and estimating the isotherm parameters for Romulus
+# Experimental Data for Romulus Adsorbent at 303K
+# Oxygen (A) and Nitrogen (B)
 
-# ROMULUS adsorbent experimental isotherm data for Oxygen (A) and Nitrogen (B) at 303K
-pA_exp_Ro_raw=np.array([0.0000, 33200, 61300, 96100, 143200, 214800, 355900, 548200, 747900, 859000, 931700])     #Pa
-pB_exp_Ro_raw=np.array([0.0000, 63400, 88700, 117500, 162500, 208500, 303800, 427000, 609500, 776600, 919000])       #Pa                  
+pA_exp_Re = np.array([0.0000, 8106.000, 20265.000, 247435.650, 371153.475, 494871.300, 618690.450]) # Pa
+pB_exp_Re = np.array([0.000, 2026.500, 3039.750, 4053.000, 6079.500, 8106.000, 61909.575, 111356.175,
+                     173265.750, 247435.650, 321706.875, 395978.100, 470148.000, 544419.225, 618690.450]) # Pa
+nA_exp_Re = np.array([0.000, 0.015, 0.035, 0.366, 0.521, 0.693, 0.815]) # mol/kg
+nB_exp_Re = np.array([0.000, 0.025, 0.038, 0.053, 0.079, 0.108, 0.562, 0.835, 1.082, 1.295, 1.482, 1.597, 1.714, 1.795, 1.861]) # mol/kg
 
-nA_exp_Ro=np.array([0.000, 0.0372, 0.0679, 0.1022, 0.1504, 0.2138, 0.3455, 0.5089, 0.6830, 0.7679, 0.8348])    #mol/kg
-nB_exp_Ro=np.array([0.000, 0.1674, 0.2300, 0.2994, 0.3934, 0.4848, 0.6450, 0.8280, 1.0588, 1.2249, 1.3472])   #mol/kg
-
-pA_exp_Ro=pA_exp_Ro_raw/100000             #bar
-pB_exp_Ro=pB_exp_Ro_raw/100000             #bar
+# Convert pressure from Pa to bar for fitting purposes
+pA_exp_Re = pA_exp_Re / 1e5 # Convert to bar
+pB_exp_Re = pB_exp_Re / 1e5 # Convert to bar
 
 # Step 1: Identify the single-component isotherm as well as their parameters for Oxygen and Nitrogen for ROMULUS adsorbent
 def Langmuir_single_component_isotherm(p,ns, K):                         # Langmuir single-component isotherm function
